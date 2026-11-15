@@ -115,8 +115,9 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="Target rate" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding TargetApplicationRateDisplay, Mode=OneWay}"
-                                       FontWeight="Bold" FontSize="20" Foreground="DarkSlateBlue"
-                                       Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                       FontWeight="Bold" FontSize="20" Foreground="{Binding TargetRateBrush}"
+                                       Margin="8,0,0,0" VerticalAlignment="Center"
+                                       ToolTip="Orange indicates that the target rate uses map-coverage fallback; section on/off control remains with AgOpenGPS."/>
                         </StackPanel>
                     </Border>
                     <Border Grid.Row="1" Grid.Column="1" BorderBrush="LightSteelBlue" BorderThickness="1"

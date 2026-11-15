@@ -50,6 +50,8 @@ namespace AOGBogballeBridge
         private double? _calibratorSetRate;
         private DateTime? _calibratorSetRateReadbackAt;
         private double[] _sectionTargetRates = Array.Empty<double>();
+        private double[]? _lastValidSectionRates;
+        private bool _rateFallbackUsed;
         private AsAppliedCsvLogger? _asAppliedLogger;
         private long _lastAsAppliedSampleTimestamp;
         private bool _spreaderEnabledLast = true;
@@ -239,6 +241,8 @@ namespace AOGBogballeBridge
             get => _selectedShapefileField;
             set
             {
+                if (!string.Equals(_selectedShapefileField, value, StringComparison.Ordinal))
+                    _lastValidSectionRates = null;
                 _selectedShapefileField = value;
                 OnPropertyChanged(nameof(SelectedShapefileField));
                 if (!_isLoadingShapefile)
@@ -262,6 +266,8 @@ namespace AOGBogballeBridge
         public string TargetApplicationRateDisplay => !ShapefileLoaded
             ? "Off"
             : _currentApplicationRate ?? "—";
+
+        public Brush TargetRateBrush => _rateFallbackUsed ? Brushes.DarkOrange : Brushes.DarkSlateBlue;
 
         public string ShapefileName
         {
@@ -497,6 +503,7 @@ namespace AOGBogballeBridge
             try
             {
                 ShapefileData data = ShapefileReader.Read(dialog.FileName);
+                _lastValidSectionRates = null;
                 _isLoadingShapefile = true;
                 ShapefileFeatures = data.Features;
                 IsShapefileGeographic = data.IsGeographic;
@@ -793,6 +800,7 @@ namespace AOGBogballeBridge
 
                 _secNum = secNum;
                 _sectionWidthsCm = sectionWidthsCm;
+                _lastValidSectionRates = null;
                 _secWidth = sectionWidthsCm.Length > 0 ? sectionWidthsCm[0] : 0;
                 Properties.Settings.Default.SecNum = _secNum;
                 Properties.Settings.Default.SecWidth = _secWidth;
@@ -989,6 +997,8 @@ namespace AOGBogballeBridge
             {
                 _rateZoneValid = false;
                 _lastRequestedTargetRate = null;
+                _rateFallbackUsed = false;
+                OnPropertyChanged(nameof(TargetRateBrush));
                 SetSectionRateDisplays(null);
                 CurrentApplicationRate = "Shapefile rate control off; using normal spreader control.";
                 return;
@@ -997,6 +1007,7 @@ namespace AOGBogballeBridge
             string? rateText = null;
             string status;
             double[]? sectionRates = null;
+            bool usedFallback = false;
 
             if (!GpsPositionValid)
             {
@@ -1014,7 +1025,7 @@ namespace AOGBogballeBridge
             {
                 status = "Waiting for valid toolbar width and heading; spreading disabled.";
             }
-            else if (!TryCalculateSwathRates(out double averageRate, out sectionRates, out string rateFailure))
+            else if (!TryCalculateSwathRates(out double averageRate, out sectionRates, out usedFallback, out string rateFailure))
             {
                 status = rateFailure;
             }
@@ -1022,9 +1033,13 @@ namespace AOGBogballeBridge
             {
                 rateText = Math.Round(averageRate, 2, MidpointRounding.AwayFromZero)
                     .ToString("0.##", CultureInfo.InvariantCulture);
-                status = $"Full toolbar coverage; average application rate {rateText} kg/ha.";
+                status = usedFallback
+                    ? "Incomplete map coverage; using fallback rate. AgOpenGPS controls sections."
+                    : $"Full toolbar coverage; average application rate {rateText} kg/ha.";
             }
 
+            _rateFallbackUsed = rateText != null && usedFallback;
+            OnPropertyChanged(nameof(TargetRateBrush));
             SetSectionRateDisplays(rateText == null ? null : sectionRates);
             bool rateChanged = !string.Equals(_currentApplicationRate, rateText, StringComparison.Ordinal);
             _rateZoneValid = rateText != null;
@@ -1032,7 +1047,7 @@ namespace AOGBogballeBridge
                 double.TryParse(rateText, NumberStyles.Float, CultureInfo.InvariantCulture, out double requestedRate)
                     ? requestedRate
                     : null;
-            CurrentApplicationRate = rateText ?? status;
+            CurrentApplicationRate = rateText ?? "—";
             GpsStatus = status;
 
             if (rateText is not null)
@@ -1064,10 +1079,15 @@ namespace AOGBogballeBridge
             }
         }
 
-        private bool TryCalculateSwathRates(out double averageRate, out double[]? sectionRates, out string failure)
+        private bool TryCalculateSwathRates(
+            out double averageRate,
+            out double[]? sectionRates,
+            out bool usedFallback,
+            out string failure)
         {
             averageRate = 0;
             sectionRates = null;
+            usedFallback = false;
             double totalWidth = MachineWidthMeters;
             if (!double.IsFinite(totalWidth) || totalWidth <= 0 || !_validConfig || !ToolbarPositionValid ||
                 string.IsNullOrWhiteSpace(SelectedShapefileField))
@@ -1108,8 +1128,6 @@ namespace AOGBogballeBridge
                 boundaries);
             boundaries.Sort();
 
-            double weightedRateSum = 0;
-            double coveredWidth = 0;
             double[] sectionWeightedRates = new double[_secNum];
             double[] sectionCoveredWidths = new double[_secNum];
             double[] sectionEnds = new double[_secNum];
@@ -1137,8 +1155,9 @@ namespace AOGBogballeBridge
                 ShapefileFeature? feature = nearbyFeatures.FirstOrDefault(candidate => candidate.Contains(samplePoint));
                 if (feature == null)
                 {
-                    failure = "Toolbar crosses an uncovered area; spreading disabled.";
-                    return false;
+                    usedFallback = true;
+                    previousBoundary = boundary;
+                    continue;
                 }
 
                 if (!feature.Attributes.TryGetValue(SelectedShapefileField!, out string? value) ||
@@ -1149,37 +1168,34 @@ namespace AOGBogballeBridge
                     return false;
                 }
 
-                weightedRateSum += rate * segmentWidth;
                 sectionWeightedRates[sectionIndex] += rate * segmentWidth;
-                if (!double.IsFinite(weightedRateSum) || !double.IsFinite(sectionWeightedRates[sectionIndex]))
+                if (!double.IsFinite(sectionWeightedRates[sectionIndex]))
                 {
                     failure = "Calculated toolbar rate is outside the supported numeric range; spreading disabled.";
                     return false;
                 }
 
-                coveredWidth += segmentWidth;
                 sectionCoveredWidths[sectionIndex] += segmentWidth;
                 previousBoundary = boundary;
             }
 
-            if (Math.Abs(coveredWidth - totalWidth) > 0.001)
-            {
-                failure = "Toolbar coverage could not be verified; spreading disabled.";
-                return false;
-            }
-
             sectionRates = new double[_secNum];
+            bool[] sectionHasRate = new bool[_secNum];
             for (int i = 0; i < _secNum; i++)
             {
-                if (Math.Abs(sectionCoveredWidths[i] - _sectionWidthsMeters[i]) > 0.001)
+                if (sectionCoveredWidths[i] > 0)
                 {
-                    failure = "Full coverage could not be verified for every section; spreading disabled.";
-                    sectionRates = null;
-                    return false;
+                    sectionRates[i] = sectionWeightedRates[i] / sectionCoveredWidths[i];
+                    sectionHasRate[i] = true;
+                    if (Math.Abs(sectionCoveredWidths[i] - _sectionWidthsMeters[i]) > 0.001)
+                        usedFallback = true;
+                }
+                else
+                {
+                    usedFallback = true;
                 }
 
-                sectionRates[i] = sectionWeightedRates[i] / _sectionWidthsMeters[i];
-                if (!double.IsFinite(sectionRates[i]))
+                if (sectionHasRate[i] && !double.IsFinite(sectionRates[i]))
                 {
                     failure = "Calculated section rate is outside the supported numeric range; spreading disabled.";
                     sectionRates = null;
@@ -1187,7 +1203,55 @@ namespace AOGBogballeBridge
                 }
             }
 
-            averageRate = weightedRateSum / totalWidth;
+            bool hasCurrentSectionRate = sectionHasRate.Any(hasRate => hasRate);
+            for (int i = 0; i < _secNum; i++)
+            {
+                if (sectionHasRate[i])
+                    continue;
+
+                int nearestCurrentSection = -1;
+                int nearestDistance = int.MaxValue;
+                for (int candidate = 0; candidate < _secNum; candidate++)
+                {
+                    if (!sectionHasRate[candidate])
+                        continue;
+
+                    int distance = Math.Abs(candidate - i);
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        nearestCurrentSection = candidate;
+                    }
+                }
+
+                if (nearestCurrentSection >= 0)
+                    sectionRates[i] = sectionRates[nearestCurrentSection];
+                else if (_lastValidSectionRates is { Length: > 0 } previousRates)
+                    sectionRates[i] = previousRates[Math.Min(i, previousRates.Length - 1)];
+                else
+                {
+                    failure = "No valid rate-map value is available under the toolbar yet; spreading disabled.";
+                    sectionRates = null;
+                    return false;
+                }
+            }
+
+            averageRate = 0;
+            for (int i = 0; i < _secNum; i++)
+            {
+                if (!double.IsFinite(sectionRates[i]))
+                {
+                    failure = "Calculated section rate is outside the supported numeric range; spreading disabled.";
+                    sectionRates = null;
+                    return false;
+                }
+
+                averageRate += sectionRates[i] * (_sectionWidthsMeters[i] / totalWidth);
+            }
+
+            if (!hasCurrentSectionRate)
+                usedFallback = true;
+
             if (!double.IsFinite(averageRate))
             {
                 failure = "Calculated toolbar rate is outside the supported numeric range; spreading disabled.";
@@ -1195,6 +1259,7 @@ namespace AOGBogballeBridge
                 return false;
             }
 
+            _lastValidSectionRates = sectionRates.ToArray();
             failure = string.Empty;
             return true;
         }
