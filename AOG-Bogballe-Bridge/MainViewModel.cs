@@ -172,13 +172,23 @@ namespace AOGBogballeBridge
         public double ToolbarLatitude => _toolbarLatitude;
         public double ToolbarLongitude => _toolbarLongitude;
         public double ToolHeadingDegrees => _toolHeadingDegrees;
-        public string ToolHeadingStatus => _toolHeadingValid &&
-            DateTime.UtcNow - _toolHeadingUpdatedAt <= TimeSpan.FromSeconds(3)
-                ? $"Heading: {_toolHeadingDegrees:F0}° ({_toolHeadingSource})"
-                : "Heading unavailable";
+        public string ToolHeadingStatus
+        {
+            get
+            {
+                if (!_toolHeadingValid || !_gpsOutPosition.HasValue ||
+                    DateTime.UtcNow - _lastGpsOutPositionAt > TimeSpan.FromSeconds(3))
+                    return "Heading unavailable (waiting for AOG heading or GPS movement)";
+
+                if (_toolHeadingSource == "GPS course" &&
+                    DateTime.UtcNow - _toolHeadingUpdatedAt > TimeSpan.FromSeconds(3))
+                    return $"Heading: {_toolHeadingDegrees:F0}° (last GPS course; waiting for movement)";
+
+                return $"Heading: {_toolHeadingDegrees:F0}° ({_toolHeadingSource})";
+            }
+        }
         public bool ToolbarPositionValid => GpsPositionValid && _gpsOutPosition.HasValue && _validConfig && _toolHeadingValid &&
-            DateTime.UtcNow - _lastGpsOutPositionAt <= TimeSpan.FromSeconds(3) &&
-            DateTime.UtcNow - _toolHeadingUpdatedAt <= TimeSpan.FromSeconds(3) && MachineWidthMeters > 0;
+            DateTime.UtcNow - _lastGpsOutPositionAt <= TimeSpan.FromSeconds(3) && MachineWidthMeters > 0;
         public double MachineWidthMeters => _sectionWidthsCm.Sum() / 100.0;
         public IReadOnlyList<double> SectionWidthsMeters => _sectionWidthsMeters;
 
@@ -923,8 +933,6 @@ namespace AOGBogballeBridge
 
             _previousGpsPosition = currentPosition;
             _previousGpsPositionAt = receivedAt;
-            if (_toolHeadingValid && receivedAt - _toolHeadingUpdatedAt > TimeSpan.FromSeconds(3))
-                _toolHeadingValid = false;
 
             OnPropertyChanged(nameof(ToolHeadingDegrees));
             OnPropertyChanged(nameof(ToolHeadingStatus));
@@ -934,7 +942,7 @@ namespace AOGBogballeBridge
         private void UpdateToolbarPosition()
         {
             if (!GpsPositionValid || !_toolHeadingValid ||
-                DateTime.UtcNow - _toolHeadingUpdatedAt > TimeSpan.FromSeconds(3))
+                DateTime.UtcNow - _lastGpsOutPositionAt > TimeSpan.FromSeconds(3))
             {
                 OnPropertyChanged(nameof(ToolbarPositionValid));
                 return;
@@ -1021,9 +1029,17 @@ namespace AOGBogballeBridge
             {
                 status = "Select a DBF rate field; spreading disabled.";
             }
+            else if (!_validConfig || !double.IsFinite(MachineWidthMeters) || MachineWidthMeters <= 0)
+            {
+                status = "Waiting for valid toolbar width and section configuration; spreading disabled.";
+            }
+            else if (!_toolHeadingValid)
+            {
+                status = $"Heading unavailable; toolbar width is {MachineWidthMeters:F1} m. Waiting for AOG heading or GPS movement.";
+            }
             else if (!ToolbarPositionValid)
             {
-                status = "Waiting for valid toolbar width and heading; spreading disabled.";
+                status = "Waiting for a fresh GPS position; spreading disabled.";
             }
             else if (!TryCalculateSwathRates(out double averageRate, out sectionRates, out usedFallback, out string rateFailure))
             {
