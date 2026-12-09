@@ -119,7 +119,7 @@ git push origin v2.0.1
 
 ## Legacy Python version
 
-The original Python console script (`main.py`, `config.ini`, the `Development` folder and `AgOpenGPS Bogballe Bridge.exe`) is still in the repository for reference, but is no longer maintained. Please use the v2.0.0+ release instead.
+The original Python console script (`main.py`, `config.ini`, the `Development` folder and `AgOpenGPS Bogballe Bridge.exe`) is still in the repository for reference, but is no longer maintained. Please use the v2.0.1+ release instead.
 
 ## TODO
 The Bridge was re-written as a native Windows app in 2026 (v2.0.0).
