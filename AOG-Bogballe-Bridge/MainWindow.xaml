@@ -34,6 +34,27 @@
                     <MenuItem Header="Start as-applied CSV recording..." Click="StartAsAppliedLogging_Click"/>
                     <MenuItem Header="Stop as-applied recording" Click="StopAsAppliedLogging_Click"/>
                     <Separator/>
+                    <MenuItem Header="Minimal display text size">
+                        <MenuItem Header="Small" Tag="Small" Click="MinimalTextSize_Click">
+                            <MenuItem.Icon>
+                                <RadioButton x:Name="SmallMinimalTextSize" GroupName="MinimalTextSize"
+                                             IsHitTestVisible="False" Focusable="False"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Medium" Tag="Medium" Click="MinimalTextSize_Click">
+                            <MenuItem.Icon>
+                                <RadioButton x:Name="MediumMinimalTextSize" GroupName="MinimalTextSize"
+                                             IsHitTestVisible="False" Focusable="False"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Large" Tag="Large" Click="MinimalTextSize_Click">
+                            <MenuItem.Icon>
+                                <RadioButton x:Name="LargeMinimalTextSize" GroupName="MinimalTextSize"
+                                             IsHitTestVisible="False" Focusable="False"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                    </MenuItem>
+                    <Separator/>
                     <MenuItem Header="Request calibrator set-rate readback" Click="RequestCalibratorReadback_Click"/>
                 </MenuItem>
             </Menu>
@@ -238,34 +259,17 @@
             MouseLeftButtonDown="MinimalLayout_MouseLeftButtonDown" Cursor="SizeAll"
             ToolTip="Drag to reposition">
           <Grid.LayoutTransform>
-              <ScaleTransform ScaleX="3" ScaleY="3"/>
+              <ScaleTransform x:Name="MinimalScale" ScaleX="3" ScaleY="3"/>
           </Grid.LayoutTransform>
           <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,24,0">
-              <TextBlock Text="SPEED" Foreground="LightGray" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
-              <TextBlock Margin="8,0,0,0" Foreground="White" FontSize="24" FontWeight="Bold" VerticalAlignment="Center">
-                  <Run Text="{Binding Speed, StringFormat='{}{0:F1}'}"/><Run Text=" km/h"/>
-              </TextBlock>
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
-              <TextBlock Text="WIDTH" Foreground="LightGray" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
-              <TextBlock Margin="8,0,0,0" Foreground="White" FontSize="24" FontWeight="Bold" VerticalAlignment="Center">
-                  <Run Text="{Binding Width, Mode=OneWay, StringFormat='{}{0:F1}'}"/><Run Text=" m"/>
-              </TextBlock>
-          </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0"
-                      Visibility="{Binding ShapefileLoaded, Converter={StaticResource BooleanToVisibilityConverter}}">
-              <TextBlock Text="RATE" Foreground="LightGray" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
-              <TextBlock Text="{Binding TargetApplicationRateDisplay, Mode=OneWay}"
-                         Margin="8,0,0,0" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
-          </StackPanel>
-          <Button Grid.Column="3" Click="ShowFullDisplay" Padding="12,6"
-                  VerticalAlignment="Center" Margin="12,0,4,0" ToolTip="Return to the full window (Esc)"
+          <Button Grid.Column="0" Click="ShowFullDisplay" Padding="12,6"
+                  VerticalAlignment="Center" Margin="4,0,8,0" ToolTip="Return to the full window (Esc)"
                   AutomationProperties.Name="Return to full window">
               <Viewbox Width="16" Height="16" Stretch="Uniform">
                   <Canvas Width="24" Height="24">
@@ -274,6 +278,29 @@
                   </Canvas>
               </Viewbox>
           </Button>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+              <TextBlock Text="SPEED" Foreground="LightGray" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+              <TextBlock Margin="8,0,0,0" Foreground="White" FontSize="24" FontWeight="Bold" VerticalAlignment="Center">
+                  <Run Text="{Binding Speed, StringFormat='{}{0:F1}'}"/><Run Text=" km/h"/>
+              </TextBlock>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+              <TextBlock Text="WIDTH" Foreground="LightGray" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+              <TextBlock Margin="8,0,0,0" Foreground="White" FontSize="24" FontWeight="Bold" VerticalAlignment="Center">
+                  <Run Text="{Binding Width, Mode=OneWay, StringFormat='{}{0:F1}'}"/><Run Text=" m"/>
+              </TextBlock>
+          </StackPanel>
+          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+              <TextBlock Text="SECTIONS" Foreground="LightGray" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding ActiveSectionsDisplay}" Margin="8,0,0,0" Foreground="White"
+                         FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"
+                      Visibility="{Binding ShapefileLoaded, Converter={StaticResource BooleanToVisibilityConverter}}">
+              <TextBlock Text="RATE" Foreground="LightGray" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding TargetApplicationRateDisplay, Mode=OneWay}"
+                         Margin="8,0,0,0" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+          </StackPanel>
       </Grid>
     </Grid>
 </Window>

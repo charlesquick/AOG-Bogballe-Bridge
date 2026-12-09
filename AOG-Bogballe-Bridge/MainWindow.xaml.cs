@@ -11,6 +11,7 @@ namespace AOGBogballeBridge
     public partial class MainWindow : Window
     {
         private const string MinimalPositionRegistryPath = @"Software\AOGBogballeBridge";
+        private const string MinimalTextSizeRegistryValue = "MinimalTextSize";
         private Rect _restoreBounds;
         private WindowState _restoreState;
         private WindowStyle _restoreStyle;
@@ -26,6 +27,7 @@ namespace AOGBogballeBridge
         {
             InitializeComponent();
             ConfigureMinimalLayout();
+            SetMinimalTextSize(ReadMinimalTextSize(), save: false);
             DataContext = new MainViewModel();
         }
 
@@ -52,6 +54,44 @@ namespace AOGBogballeBridge
                     button.Margin = new Thickness(4, 0, 4, 0);
                 }
             }
+        }
+
+        private void MinimalTextSize_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem { Tag: string size })
+                SetMinimalTextSize(size, save: true);
+        }
+
+        private void SetMinimalTextSize(string size, bool save)
+        {
+            double scale = size switch
+            {
+                "Small" => 2,
+                "Medium" => 2.5,
+                _ => 3
+            };
+            MinimalScale.ScaleX = scale;
+            MinimalScale.ScaleY = scale;
+
+            SmallMinimalTextSize.IsChecked = size == "Small";
+            MediumMinimalTextSize.IsChecked = size == "Medium";
+            LargeMinimalTextSize.IsChecked = size == "Large";
+
+            if (!save)
+                return;
+
+            using RegistryKey? key = Registry.CurrentUser.CreateSubKey(MinimalPositionRegistryPath, writable: true);
+            if (key == null)
+                throw new InvalidOperationException("Could not open the registry key to save the minimal display text size.");
+
+            key.SetValue(MinimalTextSizeRegistryValue, size, RegistryValueKind.String);
+        }
+
+        private static string ReadMinimalTextSize()
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(MinimalPositionRegistryPath);
+            string? size = key?.GetValue(MinimalTextSizeRegistryValue) as string;
+            return size is "Small" or "Medium" or "Large" ? size : "Large";
         }
 
         private void ShowMinimalDisplay(object sender, RoutedEventArgs e)

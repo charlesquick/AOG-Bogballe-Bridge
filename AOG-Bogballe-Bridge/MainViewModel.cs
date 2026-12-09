@@ -191,6 +191,9 @@ namespace AOGBogballeBridge
             DateTime.UtcNow - _lastGpsOutPositionAt <= TimeSpan.FromSeconds(3) && MachineWidthMeters > 0;
         public double MachineWidthMeters => _sectionWidthsCm.Sum() / 100.0;
         public IReadOnlyList<double> SectionWidthsMeters => _sectionWidthsMeters;
+        public string ActiveSectionsDisplay => _validConfig
+            ? $"{CountActiveSections()}/{_secNum}"
+            : "0/0";
 
         public string GpsCoordinateText => GpsPositionValid
             ? $"Lat: {GpsLatitude:F6}   Lon: {GpsLongitude:F6}"
@@ -762,7 +765,7 @@ namespace AOGBogballeBridge
                     return;
 
                 ushort spd = BitConverter.ToUInt16(data, 5);
-                Speed = Math.Round(spd * 0.1, 1);
+                Speed = spd / 10.0;
                 SendSpeed();
                 SendEnable();
                 SendSections(); // Always send sections with speed updates
@@ -1416,6 +1419,8 @@ namespace AOGBogballeBridge
                 Sections[i].Background = active ? Brushes.LimeGreen : Brushes.DarkGray;
                 Sections[i].StateDisplay = active ? "ON" : "OFF";
             }
+
+            OnPropertyChanged(nameof(ActiveSectionsDisplay));
         }
 
         private int CountActiveSections()

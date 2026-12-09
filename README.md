@@ -23,7 +23,7 @@ Note that the Bridge will only accept machine configurations with 2, 4 or 8 sect
 The window shows:
 
 - **UDP** status light - green when data is arriving from AgIO; the output light is green for an open COM port and blue for the virtual simulator
-- Live speed, width, shapefile target rate, and the set application rate read back from the Bogballe calibrator
+- Live speed, width, shapefile target rate, and the set application rate read back from the Bogballe calibrator. Speed is received in tenths of a km/h, shown to one decimal place, and sent at that same precision; small display differences from AgOpenGPS can be due to its rounding or display update timing.
 - The machine configuration received from AgOpenGPS
 - Variable-rate control samples each AgOpenGPS section's share of the toolbar width and averages the selected DBF rates. If part of the toolbar briefly extends beyond map coverage, uncovered portions use the covered mean for that section, the nearest currently covered section rate, or that section's last valid rate. The numeric target stays visible in orange while a fallback is active; a concise warning appears in Live data. Section on/off control remains with AgOpenGPS. Rate updates are sent as the calculated target changes; the map shows the GPS reference point and toolbar line when heading and dimensions are available.
 - The map colors rate values on a continuous dark-green-to-green, light-green, yellow, orange, red, and dark-red gradient from the selected field's minimum to maximum. Intermediate values receive interpolated colors.
@@ -34,7 +34,7 @@ The window shows:
 
 The CSV is an operational data log, **not a certified or Danish statutory as-applied record**. The Danish rules reviewed require fertilizer allocation and nutrient-accounting information but do not prescribe a per-section as-applied format; ISOXML is an interoperability standard, not a legal mandate. Confirm current reporting obligations with the relevant Danish authority or adviser. Sources: [Gødskningsloven §§ 16, 18, 22 and 44](https://www.retsinformation.dk/eli/lta/2026/759/dan/xml), [ISO 11783 Task Data XML](https://www.isobus.net/isobus/attachments/files/ISO11783_TaskFile_V3-3.xsd).
 
-Select **Minimal display** to switch to a fixed 400 px wide, 50 px high, always-on-top status bar showing speed, width, and target rate when shapefile rate control is active. It initially appears centered on the primary screen. Drag the bar to reposition it; its position is saved in the current user's registry and restored the next time minimal display is selected. Select **Full window** or press **Esc** to return to the normal display.
+Select **Minimal display** to switch to an always-on-top status bar showing speed, width, active sections, and target rate when shapefile rate control is active. Use **Tools > Minimal display text size** in the full window to choose Small, Medium, or Large (the previous size); the choice and bar position are saved in the current user's registry. The maximize button is on the left. The bar initially appears centered on the primary screen; drag it to reposition. Select the maximize button or press **Esc** to return to the normal display.
 
 The COM port and machine configuration are saved automatically in your Windows user profile, so there is no config file to edit.
 
