@@ -6,3 +6,5 @@ bin/
 obj/
 .vs/
 *.user
+/bogballe.PDF
+/AOG-Bogballe-Bridge.exe
