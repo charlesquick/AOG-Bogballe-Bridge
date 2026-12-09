@@ -11,7 +11,7 @@ namespace AOGBogballeBridge
     {
         private const int QueueCapacity = 1024;
         private const int CsvFieldCount = 33;
-        private const string MetadataNote = "Operational data only; not a certified or Danish statutory as-applied record. Requested target and section targets are bridge commands; calibrator rate is a set-value readback, not measured physical application.";
+        private const string MetadataNote = "Operational log; GPS samples and state-change snapshots use the existing labels.";
         private readonly Channel<string> _rows;
         private readonly StreamWriter _writer;
         private readonly Task _writerTask;

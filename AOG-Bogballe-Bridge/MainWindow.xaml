@@ -27,12 +27,14 @@
 
         <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,0,0,6">
             <TextBlock DockPanel.Dock="Right" Text="{Binding LoggingStatus}" TextTrimming="CharacterEllipsis"
-                       VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="680" FontSize="11" Foreground="DimGray"
-                       ToolTip="Operational CSV data only; this is not a certified statutory record."/>
+                       VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="680" FontSize="11" Foreground="DimGray"/>
             <Menu>
                 <MenuItem Header="_Tools">
                     <MenuItem Header="Start as-applied CSV recording..." Click="StartAsAppliedLogging_Click"/>
                     <MenuItem Header="Stop as-applied recording" Click="StopAsAppliedLogging_Click"/>
+                    <Separator/>
+                    <MenuItem Header="Export operational CSV to GeoPackage..." Tag="GeoPackage" Click="ExportOperationalData_Click"/>
+                    <MenuItem Header="Export operational CSV to Shapefile..." Tag="Shapefile" Click="ExportOperationalData_Click"/>
                     <Separator/>
                     <MenuItem Header="Minimal display text size">
                         <MenuItem Header="Small" Tag="Small" Click="MinimalTextSize_Click">
@@ -56,6 +58,10 @@
                     </MenuItem>
                     <Separator/>
                     <MenuItem Header="Request calibrator set-rate readback" Click="RequestCalibratorReadback_Click"/>
+                </MenuItem>
+                <MenuItem Header="_Help">
+                    <MenuItem Header="QGIS: open an exported Shapefile..." Click="ShowQgisGuide_Click"/>
+                    <MenuItem Header="Full user guide (README)..." Click="OpenUserGuide_Click"/>
                 </MenuItem>
             </Menu>
         </DockPanel>
@@ -146,11 +152,11 @@
                         <StackPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Calibrator set rate" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"
-                                           ToolTip="Set application rate reported by the Bogballe calibrator; not a measured physical flow rate."/>
+                                           ToolTip="Rate last reported by the Bogballe calibrator."/>
                                 <TextBlock Text="{Binding CalibratorSetRateDisplay}"
                                            FontWeight="Bold" FontSize="18" Foreground="DarkSlateBlue"
                                            Margin="8,0,0,0" VerticalAlignment="Center"
-                                           ToolTip="Set application rate reported by the Bogballe calibrator; not a measured physical flow rate."/>
+                                            ToolTip="Rate last reported by the Bogballe calibrator."/>
                             </StackPanel>
                             <TextBlock Text="{Binding CalibratorReadbackStatus}" FontSize="10" Foreground="DimGray"/>
                             <TextBlock Text="{Binding LegacyRateFallbackNote}" FontSize="10" Foreground="DimGray"/>
@@ -188,7 +194,7 @@
                         <DataTemplate>
                             <Border Margin="3" Height="40" BorderBrush="DarkGray" BorderThickness="1"
                                     CornerRadius="3" Background="{Binding Background}"
-                                    ToolTip="Section state is commanded by AgOpenGPS. The rate is the bridge target, not a measured per-section application rate.">
+                                    ToolTip="Section state is commanded by AgOpenGPS; the displayed rate is the bridge target.">
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding StateDisplay}" FontSize="10" FontWeight="Bold"
                                                Foreground="Black" TextAlignment="Center"/>

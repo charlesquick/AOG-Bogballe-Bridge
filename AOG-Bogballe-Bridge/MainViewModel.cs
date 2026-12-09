@@ -54,6 +54,12 @@ namespace AOGBogballeBridge
         private bool _rateFallbackUsed;
         private AsAppliedCsvLogger? _asAppliedLogger;
         private long _lastAsAppliedSampleTimestamp;
+        private int? _lastLoggedSectionMask;
+        private bool? _lastLoggedRateZoneValid;
+        private double? _lastLoggedTargetRate;
+        private double? _lastLoggedCalibratorRate;
+        private double[] _lastLoggedSectionRates = Array.Empty<double>();
+        private double[] _lastLoggedSectionWidths = Array.Empty<double>();
         private bool _spreaderEnabledLast = true;
 
         private string? _selectedPort;
@@ -778,6 +784,7 @@ namespace AOGBogballeBridge
                     byte sectBits = data[11]; // Byte 11 contains sections 1-8
                     _currentSectionMask = sectBits;
                     UpdateSections(sectBits);
+                    RecordAsAppliedStateChange(DateTime.UtcNow);
                     SendEnable();
                     SendSections(); // Always send sections when they update
                 }
@@ -788,6 +795,7 @@ namespace AOGBogballeBridge
                 byte mask = data[5];
                 _currentSectionMask = mask;
                 UpdateSections(mask);
+                RecordAsAppliedStateChange(DateTime.UtcNow);
                 SendEnable();
                 SendSections(); // Always send sections when they update
             }
@@ -1012,6 +1020,7 @@ namespace AOGBogballeBridge
                 OnPropertyChanged(nameof(TargetRateBrush));
                 SetSectionRateDisplays(null);
                 CurrentApplicationRate = "Shapefile rate control off; using normal spreader control.";
+                RecordAsAppliedStateChange(DateTime.UtcNow);
                 return;
             }
 
@@ -1083,6 +1092,7 @@ namespace AOGBogballeBridge
             }
 
             SendEnable();
+            RecordAsAppliedStateChange(DateTime.UtcNow);
         }
 
         private void SetSectionRateDisplays(IReadOnlyList<double>? rates)
@@ -1504,9 +1514,16 @@ namespace AOGBogballeBridge
             {
                 _asAppliedLogger = new AsAppliedCsvLogger(filePath);
                 _lastAsAppliedSampleTimestamp = 0;
-                LoggingStatus = $"Recording operational data to {filePath} (max 1 sample/second)";
+                _lastLoggedSectionMask = null;
+                _lastLoggedRateZoneValid = null;
+                _lastLoggedTargetRate = null;
+                _lastLoggedCalibratorRate = null;
+                _lastLoggedSectionRates = Array.Empty<double>();
+                _lastLoggedSectionWidths = Array.Empty<double>();
+                LoggingStatus = $"Recording operational data to {filePath} (2 GPS samples/second maximum, plus state changes)";
                 OnPropertyChanged(nameof(LoggingStatus));
                 OnPropertyChanged(nameof(IsAsAppliedLogging));
+                RecordAsAppliedStateChange(DateTime.UtcNow);
                 return true;
             }
             catch (IOException ex)
@@ -1530,6 +1547,12 @@ namespace AOGBogballeBridge
                 return;
 
             _asAppliedLogger = null;
+            _lastLoggedSectionMask = null;
+            _lastLoggedRateZoneValid = null;
+            _lastLoggedTargetRate = null;
+            _lastLoggedCalibratorRate = null;
+            _lastLoggedSectionRates = Array.Empty<double>();
+            _lastLoggedSectionWidths = Array.Empty<double>();
             OnPropertyChanged(nameof(IsAsAppliedLogging));
             try
             {
@@ -1578,14 +1601,63 @@ namespace AOGBogballeBridge
 
             long sampleTimestamp = Stopwatch.GetTimestamp();
             if (_lastAsAppliedSampleTimestamp != 0 &&
-                sampleTimestamp - _lastAsAppliedSampleTimestamp < Stopwatch.Frequency)
+                sampleTimestamp - _lastAsAppliedSampleTimestamp < Stopwatch.Frequency / 2)
                 return;
 
+            string row = CreateAsAppliedRow("sample", receivedAt, string.Empty);
+            if (logger.TryWrite(row))
+            {
+                _lastAsAppliedSampleTimestamp = sampleTimestamp;
+                return;
+            }
+
+            StopRecordingAfterWriteFailure(logger);
+        }
+
+        private void RecordAsAppliedStateChange(DateTime receivedAt)
+        {
+            AsAppliedCsvLogger? logger = _asAppliedLogger;
+            if (logger == null)
+                return;
+
+            List<string> changes = new();
+            if (!_lastLoggedSectionMask.HasValue)
+                changes.Add("recording_started_state");
+            else
+            {
+                if (_lastLoggedSectionMask.Value != _currentSectionMask)
+                    changes.Add("section_state_changed");
+                if (_lastLoggedRateZoneValid != _rateZoneValid || _lastLoggedTargetRate != _lastRequestedTargetRate)
+                    changes.Add("requested_target_changed");
+                if (_lastLoggedCalibratorRate != _calibratorSetRate)
+                    changes.Add("calibrator_set_rate_readback_changed");
+                if (!_lastLoggedSectionRates.SequenceEqual(_sectionTargetRates))
+                    changes.Add("section_target_changed");
+                if (!_lastLoggedSectionWidths.SequenceEqual(_sectionWidthsCm))
+                    changes.Add("machine_configuration_changed");
+            }
+
+            if (changes.Count == 0)
+                return;
+
+            _lastLoggedSectionMask = _currentSectionMask;
+            _lastLoggedRateZoneValid = _rateZoneValid;
+            _lastLoggedTargetRate = _lastRequestedTargetRate;
+            _lastLoggedCalibratorRate = _calibratorSetRate;
+            _lastLoggedSectionRates = _sectionTargetRates.ToArray();
+            _lastLoggedSectionWidths = _sectionWidthsCm.ToArray();
+
+            if (!logger.TryWrite(CreateAsAppliedRow("event", receivedAt, string.Join(";", changes))))
+                StopRecordingAfterWriteFailure(logger);
+        }
+
+        private string CreateAsAppliedRow(string recordType, DateTime receivedAt, string note)
+        {
             string[] fields = new string[33];
-            fields[0] = "sample";
+            fields[0] = recordType;
             fields[1] = receivedAt.ToString("O", CultureInfo.InvariantCulture);
-            fields[2] = _gpsLatitude.ToString("G17", CultureInfo.InvariantCulture);
-            fields[3] = _gpsLongitude.ToString("G17", CultureInfo.InvariantCulture);
+            fields[2] = GpsPositionValid ? _gpsLatitude.ToString("G17", CultureInfo.InvariantCulture) : string.Empty;
+            fields[3] = GpsPositionValid ? _gpsLongitude.ToString("G17", CultureInfo.InvariantCulture) : string.Empty;
             fields[4] = ToolbarPositionValid ? _toolbarLatitude.ToString("G17", CultureInfo.InvariantCulture) : string.Empty;
             fields[5] = ToolbarPositionValid ? _toolbarLongitude.ToString("G17", CultureInfo.InvariantCulture) : string.Empty;
             fields[6] = _toolHeadingValid ? _toolHeadingDegrees.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty;
@@ -1610,14 +1682,15 @@ namespace AOGBogballeBridge
                     ? _sectionTargetRates[i].ToString("0.##", CultureInfo.InvariantCulture)
                     : string.Empty;
             }
-            fields[32] = "";
+            fields[32] = note;
 
-            string row = string.Join(",", fields.Select(EscapeCsvField));
-            if (logger.TryWrite(row))
-            {
-                _lastAsAppliedSampleTimestamp = sampleTimestamp;
+            return string.Join(",", fields.Select(EscapeCsvField));
+        }
+
+        private void StopRecordingAfterWriteFailure(AsAppliedCsvLogger logger)
+        {
+            if (!ReferenceEquals(_asAppliedLogger, logger))
                 return;
-            }
 
             string reason = logger.FailureMessage ?? "The recording queue filled; some samples may be missing.";
             _ = StopAsAppliedLoggingAsync();
@@ -1858,6 +1931,7 @@ namespace AOGBogballeBridge
             _calibratorSetRateReadbackAt = DateTime.UtcNow;
             CalibratorSetRateDisplay = FormatCalibratorRate(rate);
             OnPropertyChanged(nameof(CalibratorReadbackStatus));
+            RecordAsAppliedStateChange(_calibratorSetRateReadbackAt.Value);
         }
 
         private void SetLegacyRateFallbackUsed(bool used)

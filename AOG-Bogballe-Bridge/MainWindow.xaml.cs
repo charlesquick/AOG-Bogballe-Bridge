@@ -1,6 +1,8 @@
 ﻿using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,6 +14,7 @@ namespace AOGBogballeBridge
     {
         private const string MinimalPositionRegistryPath = @"Software\AOGBogballeBridge";
         private const string MinimalTextSizeRegistryValue = "MinimalTextSize";
+        private const string UserGuideUrl = "https://github.com/charlesquick/AOG-Bogballe-Bridge#readme";
         private Rect _restoreBounds;
         private WindowState _restoreState;
         private WindowStyle _restoreStyle;
@@ -159,6 +162,14 @@ namespace AOGBogballeBridge
             if (DataContext is not MainViewModel viewModel || viewModel.IsAsAppliedLogging)
                 return;
 
+            if (MessageBox.Show(
+                    this,
+                    "The CSV records GPS samples, section states, requested target rates, and the calibrator's reported set rate. The calibrator value is a set-value readback, not a measurement of fertilizer physically delivered. Continue?",
+                    "Start operational recording",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information) != MessageBoxResult.Yes)
+                return;
+
             SaveFileDialog dialog = new()
             {
                 Title = "Save operational as-applied CSV",
@@ -178,10 +189,126 @@ namespace AOGBogballeBridge
                 await viewModel.StopAsAppliedLoggingAsync();
         }
 
+        private async void ExportOperationalData_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not MenuItem { Tag: string format })
+                return;
+
+            OpenFileDialog sourceDialog = new()
+            {
+                Title = "Select an operational as-applied CSV",
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+            if (sourceDialog.ShowDialog(this) != true)
+                return;
+
+            bool isShapefile = format == "Shapefile";
+            SaveFileDialog destinationDialog = new()
+            {
+                Title = isShapefile ? "Export operational points to Shapefile" : "Export operational points to GeoPackage",
+                Filter = isShapefile ? "ESRI Shapefile (*.shp)|*.shp" : "GeoPackage (*.gpkg)|*.gpkg",
+                DefaultExt = isShapefile ? ".shp" : ".gpkg",
+                AddExtension = true,
+                FileName = Path.GetFileNameWithoutExtension(sourceDialog.FileName) + (isShapefile ? ".shp" : ".gpkg"),
+                OverwritePrompt = true
+            };
+            if (destinationDialog.ShowDialog(this) != true)
+                return;
+
+            string destinationPath = destinationDialog.FileName;
+            if (isShapefile)
+            {
+                ShapefileExportOptionsWindow optionsWindow = new() { Owner = this };
+                if (optionsWindow.ShowDialog() != true)
+                    return;
+
+                if (optionsWindow.CreateContainingFolder)
+                {
+                    string destinationDirectory = Path.GetDirectoryName(Path.GetFullPath(destinationPath))!;
+                    string shapefileName = Path.GetFileName(destinationPath);
+                    string folderName = Path.GetFileNameWithoutExtension(destinationPath);
+                    destinationPath = Path.Combine(destinationDirectory, folderName, shapefileName);
+                }
+
+                string basePath = Path.ChangeExtension(destinationPath, null);
+                string[] existingFiles = new[] { ".shp", ".shx", ".dbf", ".prj", ".cpg", ".txt" }
+                    .Select(extension => basePath + extension)
+                    .Where(File.Exists)
+                    .ToArray();
+                if (existingFiles.Length > 0 && MessageBox.Show(
+                        this,
+                        "Some files in the selected Shapefile set already exist and will be replaced. Continue?",
+                        "Confirm Shapefile export",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    return;
+            }
+
+            try
+            {
+                int featureCount = await Task.Run(() => isShapefile
+                    ? AsAppliedGeoExporter.ExportCsvToShapefile(sourceDialog.FileName, destinationPath)
+                    : AsAppliedGeoExporter.ExportCsvToGeoPackage(sourceDialog.FileName, destinationPath));
+                MessageBox.Show(
+                    this,
+                    $"Exported {featureCount} operational GPS points to {destinationPath}.",
+                    "GIS export complete",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (IOException ex)
+            {
+                MessageBox.Show(this, $"Export failed: {ex.Message}", "GIS export", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(this, $"Export failed: {ex.Message}", "GIS export", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            catch (DllNotFoundException ex)
+            {
+                MessageBox.Show(this, $"GeoPackage export is unavailable on this Windows installation: {ex.Message}", "GIS export", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                MessageBox.Show(this, $"GeoPackage export is unavailable on this Windows installation: {ex.Message}", "GIS export", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void RequestCalibratorReadback_Click(object sender, RoutedEventArgs e)
         {
             if (DataContext is MainViewModel viewModel)
                 viewModel.RequestCalibratorReadback();
+        }
+
+        private void ShowQgisGuide_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBox.Show(
+                this,
+                "1. In Tools, choose Export operational CSV to Shapefile and select your recorded CSV.\n" +
+                "2. Choose a destination name ending in .shp. The default option creates a same-named folder for the .shp, .shx, .dbf, .prj, .cpg and .txt files; you can turn this off to save them in the selected folder. Keep the files together.\n" +
+                "3. In QGIS, choose Layer > Add Layer > Add Vector Layer, browse to the .shp file and select Add. You can also drag the .shp file into QGIS.\n\n" +
+                "The layer contains GPS point samples and state-change snapshots in WGS 84 (EPSG:4326).",
+                "QGIS Shapefile guide",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+
+        private void OpenUserGuide_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(UserGuideUrl) { UseShellExecute = true });
+            }
+            catch (Win32Exception ex)
+            {
+                MessageBox.Show(this, $"Could not open the user guide: {ex.Message}", "Help", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            catch (InvalidOperationException ex)
+            {
+                MessageBox.Show(this, $"Could not open the user guide: {ex.Message}", "Help", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private async void MainWindow_Closing(object? sender, CancelEventArgs e)
