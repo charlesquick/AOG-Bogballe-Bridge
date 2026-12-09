@@ -110,11 +110,11 @@ To produce the self-contained single-file exe used for releases:
 dotnet publish AOG-Bogballe-Bridge/AOG-Bogballe-Bridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None
 ```
 
-To create a GitHub release, create and push any Git tag. The release workflow builds the current source and attaches a self-contained Windows app archive named for the tag, such as `AOG-Bogballe-Bridge-v2.0.0-win-x64.zip`.
+To create a GitHub release, create and push a version tag. The release workflow builds the tagged source and attaches a self-contained Windows app archive named for the tag, such as `AOG-Bogballe-Bridge-v2.0.1-win-x64.zip`.
 
 ```
-git tag vX.X.X
-git push origin vX.X.X
+git tag v2.0.1
+git push origin v2.0.1
 ```
 
 ## Legacy Python version
